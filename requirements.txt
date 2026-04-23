@@ -1,4 +1,7 @@
-mcp[cli]>=1.0
-googlemaps>=4.10.0
-requests>=2.31.0
-python-dotenv>=1.0.0
+# Python >= 3.11.7, < 3.12 (規格鎖定版本)
+# 安裝指令: python3.11 -m pip install -r requirements.txt
+
+mcp[cli]>=1.6,<2.0
+googlemaps>=4.10.0,<5.0
+requests>=2.31.0,<3.0
+python-dotenv>=1.0.0,<2.0
