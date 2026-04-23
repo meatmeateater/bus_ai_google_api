@@ -15,6 +15,7 @@
 import logging
 import os
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from typing import Optional
@@ -37,7 +38,7 @@ from src.route_parser import (
     format_eta_text,
 )
 from src.tdx_client import TDXClient
-from src.cache_manager import CacheManager
+from src.cache_manager import CacheManager, _eta_cache
 from config.settings import MAX_PARALLEL_WORKERS, METRO_ETA_ENABLED
 
 logger = logging.getLogger(__name__)
@@ -123,16 +124,17 @@ def _fetch_etas(parsed: ParsedRoute) -> dict[str, Optional[int]]:
     def _fetch_one(seg: TransitSegment) -> tuple[str, Optional[int]]:
         key = f"{seg.route_name}|{seg.departure_stop}"
 
-        # 只有公車才查 TDX ETA（Phase 1；捷運留待 Phase 2）
+        # Phase 1：只查公車 ETA；捷運直接回傳 None（顯示 Google 預估時間）
         if seg.vehicle_type != "BUS":
-            return key, None
-        if not METRO_ETA_ENABLED and seg.vehicle_type == "SUBWAY":
             return key, None
 
         # 先查快取
-        cached = CacheManager.get_cached_eta(key)
-        if cached is not None:
-            return key, cached
+        # 注意：CacheManager.get_cached_eta 在「快取了 None」和「沒快取」時都回傳 None，
+        # 因此這裡直接嘗試取，取到就省一次 API 呼叫（含 None 值也算快取命中）。
+        # 為了正確區分兩種情況，直接查底層 dict：
+        cached_entry = _eta_cache.get(key)
+        if cached_entry is not None and time.time() < cached_entry[1]:
+            return key, cached_entry[0]   # 快取命中（值可能是 None 或秒數）
 
         eta = tdx.find_eta_for_stop(
             route_name=seg.route_name,
@@ -140,7 +142,7 @@ def _fetch_etas(parsed: ParsedRoute) -> dict[str, Optional[int]]:
             stop_lat=seg.departure_stop_lat,
             stop_lon=seg.departure_stop_lon,
         )
-        # 寫入快取（無論是否有值，避免短時間重複打 API）
+        # 寫入快取（無論 eta 是 None 還是秒數，都快取，避免重複打 API）
         CacheManager.set_eta(key, eta)
         return key, eta
 
