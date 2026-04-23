@@ -326,6 +326,12 @@ def _normalize_stop_name(name: str) -> List[str]:
             cleaned.add(no_prefix.replace("臺", "台"))
             no_paren2 = re.sub(r"[（(][^）)]*[）)]", "", no_prefix).strip()
             cleaned.add(no_paren2)
+            # 去掉前綴後也嘗試去「站」結尾
+            if no_prefix.endswith("站"):
+                no_prefix_no_station = no_prefix[:-1]
+                cleaned.add(no_prefix_no_station)
+                cleaned.add(no_prefix_no_station.replace("台", "臺"))
+                cleaned.add(no_prefix_no_station.replace("臺", "台"))
 
         # 去「站」結尾
         if v.endswith("站"):
