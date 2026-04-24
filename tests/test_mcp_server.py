@@ -1,6 +1,6 @@
-# ===========================================================================
+
 #  test_mcp_server.py — plan_transit MCP tool 整合測試（全部 mock API）
-# ===========================================================================
+
 
 import sys
 import os
@@ -15,9 +15,8 @@ from src.route_parser import (
 )
 
 
-# ---------------------------------------------------------------------------
-#  輔助：快速建立 ParsedRoute
-# ---------------------------------------------------------------------------
+#  建立 ParsedRoute
+
 
 def _walk(m: int, sec: int = 120, instr: str = "沿某路走") -> WalkingSegment:
     return WalkingSegment(distance_m=m, duration_sec=sec, instruction=instr)
@@ -54,9 +53,8 @@ def _route(segments, total_sec: int = 1200, text: str = "20 分鐘") -> ParsedRo
     return r
 
 
-# ---------------------------------------------------------------------------
 #  format_eta_text
-# ---------------------------------------------------------------------------
+
 
 class TestFormatEtaText(unittest.TestCase):
 
@@ -81,9 +79,8 @@ class TestFormatEtaText(unittest.TestCase):
         self.assertIn("6", result)
 
 
-# ---------------------------------------------------------------------------
 #  user_is_near_stop (整合進 mcp 邏輯測試)
-# ---------------------------------------------------------------------------
+
 
 class TestNearStopInContext(unittest.TestCase):
 
@@ -103,9 +100,9 @@ class TestNearStopInContext(unittest.TestCase):
         self.assertFalse(user_is_near_stop(route))
 
 
-# ---------------------------------------------------------------------------
+
 #  _format_output（mock 整合）— 測試輸出字串包含正確資訊
-# ---------------------------------------------------------------------------
+
 
 class TestFormatOutput(unittest.TestCase):
     """
@@ -187,9 +184,8 @@ class TestFormatOutput(unittest.TestCase):
         self.assertIn("🚌", output)
 
 
-# ---------------------------------------------------------------------------
 #  _parse_time
-# ---------------------------------------------------------------------------
+
 
 class TestParseTime(unittest.TestCase):
 

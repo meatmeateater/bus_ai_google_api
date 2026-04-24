@@ -1,11 +1,9 @@
-# ===========================================================================
-#  cache_manager.py — 執行緒安全 TTL 快取（沿用 v1 架構）
-#
+# cache_manager.py — 執行緒安全 TTL 快取
 #  職責：
 #    - 提供 get_or_fetch()：取得快取，若未命中則呼叫 fetcher 並儲存
 #    - Dog-pile 防護：同一個 key 只讓一個執行緒去打 API，其餘等待
 #    - 分離 ETA 快取（短 TTL，30s）和靜態資料快取（長 TTL，3600s）
-# ===========================================================================
+
 
 import time
 import threading
@@ -16,9 +14,8 @@ from config.settings import ETA_CACHE_TTL, CACHE_LOCK_TIMEOUT
 
 logger = logging.getLogger(__name__)
 
-# ---------------------------------------------------------------------------
 #  快取結構：{ key: (data, expire_ts) }
-# ---------------------------------------------------------------------------
+
 _eta_cache:    Dict[str, Tuple[Any, float]] = {}
 _static_cache: Dict[str, Tuple[Any, float]] = {}
 
@@ -43,9 +40,9 @@ class CacheManager:
         data = CacheManager.get_or_fetch("307", BusCrawler.get_route_data)
     """
 
-    # ------------------------------------------------------------------ #
-    #  ETA 快取（短 TTL）                                                  #
-    # ------------------------------------------------------------------ #
+
+    #  ETA 快取（短 TTL）                                                  
+
 
     @staticmethod
     def get_or_fetch(key: str, fetcher: Callable[[str], Any]) -> Optional[Any]:
@@ -92,9 +89,7 @@ class CacheManager:
         """直接寫入 ETA 快取（供並行 fetch 後批次寫入用）。"""
         _eta_cache[key] = (data, time.time() + ETA_CACHE_TTL)
 
-    # ------------------------------------------------------------------ #
-    #  靜態資料快取（長 TTL，3600s）                                         #
-    # ------------------------------------------------------------------ #
+    #  靜態資料快取（長 TTL，3600s）                                         
 
     @staticmethod
     def get_cached_static(key: str) -> Optional[Any]:

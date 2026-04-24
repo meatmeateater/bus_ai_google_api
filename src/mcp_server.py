@@ -1,9 +1,5 @@
-# ===========================================================================
-#  mcp_server.py - TaipeiBusAI v2 MCP Server
-#  Changes vs original:
-#    - Removed current_time param; system time used directly
-#    - Added _normalize_mode() to handle "none"/"wu"/empty -> "transit"
-# ===========================================================================
+# TaipeiBusAI MCP Server
+# 整合 Google Maps 路線規劃與 TDX 即時到站資訊的 MCP 工具
 
 import logging
 import os
@@ -14,6 +10,7 @@ from datetime import datetime
 from typing import Optional
 from zoneinfo import ZoneInfo
 
+# 確保專案根目錄在 sys.path
 _root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _root not in sys.path:
     sys.path.insert(0, _root)
@@ -30,30 +27,50 @@ from config.settings import MAX_PARALLEL_WORKERS, METRO_ETA_ENABLED
 
 logger = logging.getLogger(__name__)
 
+# MCP 伺服器實例
 mcp = FastMCP("Taipei Transit AI v2")
 
+# TDX 客戶端（單例，延遲初始化）
 _tdx: Optional[TDXClient] = None
 
 def _get_tdx() -> Optional[TDXClient]:
+    """取得 TDX 客戶端單例。"""
     global _tdx
     if _tdx is None:
         try:
             _tdx = TDXClient()
         except ValueError as e:
-            logger.error(f"TDX client init failed: {e}")
+            logger.error(f"TDX 客戶端初始化失敗: {e}")
     return _tdx
 
+# 台灣時區
 _TW_TZ = ZoneInfo("Asia/Taipei")
 
+
+# 交通方式正規化
 def _normalize_mode(mode: str) -> str:
+    """
+    將 LLM 傳入的 mode 正規化為 Google Maps 接受的格式。
+
+    - "bus" / "公車"             -> "bus"
+    - "metro" / "捷運" / "mrt"   -> "metro"
+    - "無" / "none" / 空白 / 其他 -> "transit"（最快路線）
+    """
     n = mode.strip().lower()
-    if n in ("bus",):
+    if n in ("bus", "公車"):
         return "bus"
-    if n in ("metro", "mrt", "subway"):
+    if n in ("metro", "捷運", "mrt", "subway"):
         return "metro"
     return "transit"
 
+
+# 並行 TDX ETA 查詢
 def _fetch_etas(parsed: ParsedRoute) -> dict:
+    """
+    對 ParsedRoute 中每個 TransitSegment 並行查詢 TDX ETA。
+
+    回傳: { "路線名|上車站名": 預估秒數或None }
+    """
     tdx = _get_tdx()
     results = {}
     transit_segs = parsed.transit_segments
@@ -62,17 +79,24 @@ def _fetch_etas(parsed: ParsedRoute) -> dict:
 
     def _fetch_one(seg: TransitSegment):
         key = f"{seg.route_name}|{seg.departure_stop}"
+
+        # 目前只查公車 ETA；捷運回傳 None（顯示 Google 預估時間）
         if seg.vehicle_type != "BUS":
             return key, None
+
+        # 查快取（直接存取底層 dict，正確區分「快取了 None」和「未快取」）
         cached_entry = _eta_cache.get(key)
         if cached_entry is not None and time.time() < cached_entry[1]:
             return key, cached_entry[0]
+
+        # 查 TDX API
         eta = tdx.find_eta_for_stop(
             route_name=seg.route_name,
             stop_name=seg.departure_stop,
             stop_lat=seg.departure_stop_lat,
             stop_lon=seg.departure_stop_lon,
         )
+        # 寫入快取（含 None，避免短時間重複打 API）
         CacheManager.set_eta(key, eta)
         return key, eta
 
@@ -84,10 +108,12 @@ def _fetch_etas(parsed: ParsedRoute) -> dict:
                 results[k] = v
             except Exception as e:
                 seg = futures[future]
-                logger.warning(f"ETA fetch failed for {seg.route_name}: {e}")
+                logger.warning(f"ETA 查詢失敗 {seg.route_name}: {e}")
                 results[f"{seg.route_name}|{seg.departure_stop}"] = None
     return results
 
+
+# 輸出格式化
 _BUS_EMOJI   = "\U0001f68c"
 _METRO_EMOJI = "\U0001f687"
 _WALK_EMOJI  = "\U0001f6b6"
@@ -96,34 +122,53 @@ def _vehicle_emoji(vehicle_type: str) -> str:
     return _METRO_EMOJI if vehicle_type == "SUBWAY" else _BUS_EMOJI
 
 def _mode_text(mode: str) -> str:
-    return {"bus": "bus", "metro": "metro", "transit": "transit"}.get(mode, "transit")
+    return {"bus": "公車", "metro": "捷運", "transit": "大眾運輸"}.get(mode, "大眾運輸")
+
 
 def _format_output(parsed: ParsedRoute, etas: dict) -> str:
+    """
+    組合最終輸出字串。
+
+    Case A（使用者在站牌旁）：只顯示班次資訊
+    Case B（需要步行）：先顯示步行導引，再顯示班次
+    """
     near = user_is_near_stop(parsed)
-    lines = [f"[OK] Best route - estimated {parsed.total_duration_text}", ""]
+    lines = []
+
+    lines.append(f"\u2705 最快方案 \u2014 預估 {parsed.total_duration_text}")
+    lines.append("")
+
     for seg in parsed.segments:
         if isinstance(seg, WalkingSegment):
+            # 在站旁就不顯示第一段很短的步行
             if near and seg == parsed.segments[0]:
                 continue
             walk_min = max(1, round(seg.duration_sec / 60))
-            lines.append(f"{_WALK_EMOJI} Walk {seg.distance_m}m (~{walk_min} min)")
-            for line in seg.instruction.split("\n"):
-                if line.strip():
-                    lines.append(f"   {line.strip()}")
+            lines.append(f"{_WALK_EMOJI} 步行 {seg.distance_m}m（約 {walk_min} 分鐘）")
+            for instruction_line in seg.instruction.split("\n"):
+                if instruction_line.strip():
+                    lines.append(f"   {instruction_line.strip()}")
             lines.append("")
+
         elif isinstance(seg, TransitSegment):
             emoji = _vehicle_emoji(seg.vehicle_type)
             key = f"{seg.route_name}|{seg.departure_stop}"
             eta_text = format_eta_text(etas.get(key))
-            lines.append(f"{emoji} Take [{seg.route_name}]")
-            lines.append(f"   Board: {seg.departure_stop}")
-            lines.append(f"   ETA:   {eta_text}")
-            lines.append(f"   Exit:  {seg.arrival_stop} ({seg.num_stops} stops)")
+
+            lines.append(f"{emoji} 搭乘【{seg.route_name}】")
+            lines.append(f"   \U0001f4cd 上車：{seg.departure_stop}")
+            lines.append(f"   \u23f1\ufe0f  {eta_text}")
+            lines.append(f"   \U0001f3c1 下車：{seg.arrival_stop}（{seg.num_stops} 站）")
             lines.append("")
+
+    # 尾端附注
     if any(etas.get(f"{s.route_name}|{s.departure_stop}") is None for s in parsed.transit_segments):
-        lines.append("[i] Entries marked Google estimate are not real-time TDX data.")
+        lines.append("\u2139\ufe0f  標示「Google 預估」的班次為靜態資料，非 TDX 即時到站資訊。")
+
     return "\n".join(lines)
 
+
+# MCP Tool
 @mcp.tool()
 def plan_transit(
     origin: str,
@@ -131,42 +176,66 @@ def plan_transit(
     mode: str = "transit",
 ) -> str:
     """
-    Plan a public transit route in Taipei.
-    Departure time is always the current system time.
+    規劃台北大眾運輸路線。
+    出發時間一律使用系統即時時間。
 
     Args:
-        origin:      Start location (any address or landmark)
-        destination: End location (any address or landmark)
-        mode:        "bus" | "metro" | anything else = fastest route (default)
+        origin:      起點（任意地址、地名或語意描述）
+        destination: 終點（同上）
+        mode:        交通方式
+                     "公車" / "bus"   = 優先公車
+                     "捷運" / "metro" = 優先捷運
+                     "無" / "none" / 其他 = 最快路線（預設）
 
     Returns:
-        Walking directions and transit info with real-time ETA where available.
+        包含路線方案、步行導引（若需要）、即時到站時間的完整文字。
     """
     try:
+        # 直接取系統時間
         dep_time = datetime.now(_TW_TZ)
+
+        # 正規化交通方式
         mode = _normalize_mode(mode)
+
+        # Step 1: Google Maps 路線規劃
         raw_routes = GmapsClient.get_directions(
             origin=origin,
             destination=destination,
             mode=mode,
             departure_time=dep_time,
         )
-        if not raw_routes:
-            return f"[ERR] No {mode} route found from '{origin}' to '{destination}'."
-        parsed_routes = parse_all_routes(raw_routes)
-        if not parsed_routes:
-            return "[ERR] Route parsing failed, please try again."
-        best = parsed_routes[0]
-        etas = _fetch_etas(best)
-        return _format_output(best, etas)
-    except Exception as e:
-        logger.error(f"plan_transit error: {e}", exc_info=True)
-        return f"[ERR] {e}"
 
+        if not raw_routes:
+            return (
+                f"\u274c 找不到從「{origin}」到「{destination}」的{_mode_text(mode)}路線。\n"
+                "請確認起點/終點名稱是否正確，或嘗試修改交通方式。"
+            )
+
+        # Step 2: 解析備選路線
+        parsed_routes = parse_all_routes(raw_routes)
+
+        if not parsed_routes:
+            return "\u274c 路線解析失敗，請稍後再試。"
+
+        # 取最快的那條（已按時間排序）
+        best = parsed_routes[0]
+
+        # Step 3: 並行查 TDX 即時到站
+        etas = _fetch_etas(best)
+
+        # Step 4: 組合輸出
+        return _format_output(best, etas)
+
+    except Exception as e:
+        logger.error(f"plan_transit 錯誤: {e}", exc_info=True)
+        return f"\u274c 規劃路線時發生錯誤：{e}"
+
+
+# 啟動入口
 if __name__ == "__main__":
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s [%(name)s] %(levelname)s: %(message)s",
     )
-    logger.info("Starting TaipeiBusAI v2 MCP server...")
+    logger.info("正在啟動 TaipeiBusAI v2 MCP 伺服器...")
     mcp.run()

@@ -1,16 +1,10 @@
-# ===========================================================================
 #  route_parser.py — Google Directions API 回傳解析器
-#
-#  職責：
-#    1. 把 Google raw route dict 解析成乾淨的 ParsedRoute dataclass
-#    2. 判斷使用者是否在站牌附近（user_is_near_stop）
-#    3. 清理 Google html_instructions 成純文字步行導引
-#    4. 提供站名正規化（_normalize_stop_name）給 tdx_client 共用
-#
-#  不做：
-#    - 任何 TDX API 呼叫（交給 mcp_server.py 協調）
-#    - 快取管理
-# ===========================================================================
+#  1. 把 Google raw route dict 解析成乾淨的 ParsedRoute dataclass
+#  2. 判斷使用者是否在站牌附近（user_is_near_stop）
+#  3. 清理 Google html_instructions 成純文字步行導引
+#  4. 提供站名正規化（_normalize_stop_name）給 tdx_client 共用
+
+
 
 import re
 import logging
@@ -23,9 +17,6 @@ from config.settings import NEAR_STOP_THRESHOLD_M
 logger = logging.getLogger(__name__)
 
 
-# ---------------------------------------------------------------------------
-#  資料結構
-# ---------------------------------------------------------------------------
 
 @dataclass
 class WalkingSegment:
@@ -81,9 +72,8 @@ class ParsedRoute:
         return [s for s in self.segments if isinstance(s, WalkingSegment)]
 
 
-# ---------------------------------------------------------------------------
 #  主解析函數
-# ---------------------------------------------------------------------------
+
 
 def parse_directions(raw_route: dict) -> Optional[ParsedRoute]:
     """
@@ -187,9 +177,8 @@ def parse_all_routes(raw_routes: List[dict]) -> List[ParsedRoute]:
     return results
 
 
-# ---------------------------------------------------------------------------
 #  使用者距離判斷
-# ---------------------------------------------------------------------------
+
 
 def user_is_near_stop(
     parsed:      ParsedRoute,
@@ -213,9 +202,9 @@ def user_is_near_stop(
     return False
 
 
-# ---------------------------------------------------------------------------
+
 #  HTML 清理工具
-# ---------------------------------------------------------------------------
+
 
 def _clean_html(html: str) -> str:
     """
@@ -241,9 +230,9 @@ def _clean_html(html: str) -> str:
     return text.strip()
 
 
-# ---------------------------------------------------------------------------
+
 #  輔助：格式化輸出用的工具
-# ---------------------------------------------------------------------------
+
 
 def format_eta_text(eta_sec: Optional[int]) -> str:
     """

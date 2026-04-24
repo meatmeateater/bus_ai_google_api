@@ -1,11 +1,6 @@
-# ===========================================================================
-#  tdx_client.py — TDX (運輸資料流通服務平台) API 客戶端 v2
-#
-#  相比 v1 的變更：
-#    - 移除對 GraphEngine / crawler_core 的耦合
-#    - 新增 get_estimated_arrival_for_stop()：直接查單一站牌 ETA
-#    - 其餘 OAuth2、重試邏輯與 v1 相同
-# ===========================================================================
+
+#  tdx_client.py — TDX (運輸資料流通服務平台) API 客戶端
+
 
 import os
 import time
@@ -54,9 +49,7 @@ class TDXClient:
         self.token_expiry: float = 0.0
         self._auth_lock = threading.Lock()
 
-    # ------------------------------------------------------------------ #
-    #  OAuth2 認證                                                          #
-    # ------------------------------------------------------------------ #
+    #  OAuth2 認證                                                          
 
     def _get_auth_header(self) -> Dict[str, str]:
         """取得帶有效 Bearer Token 的 HTTP Header（double-check lock）。"""
@@ -87,9 +80,9 @@ class TDXClient:
         self.token_expiry = time.time() + expires_in - 60
         logger.info("TDX authentication successful.")
 
-    # ------------------------------------------------------------------ #
-    #  公車 API 端點                                                         #
-    # ------------------------------------------------------------------ #
+
+    #  公車 API 端點                                                         
+
 
     def get_estimated_arrival(
         self,
@@ -127,9 +120,9 @@ class TDXClient:
         url = f"{_BUS_BASE}/Route/Frequency/City/{city}/{route_name}"
         return self._request(url, {"$format": "JSON"})
 
-    # ------------------------------------------------------------------ #
-    #  v2 新增：為單一站牌找最快 ETA                                         #
-    # ------------------------------------------------------------------ #
+
+    #  v2 新增：為單一站牌找最快 ETA                                         
+
 
     def find_eta_for_stop(
         self,
@@ -237,9 +230,8 @@ class TDXClient:
 
         return min(candidates) if candidates else None
 
-    # ------------------------------------------------------------------ #
-    #  底層 HTTP 請求（含自動重試）                                           #
-    # ------------------------------------------------------------------ #
+
+    #  底層 HTTP 請求（含自動重試）                                           
 
     def _request(
         self,
@@ -289,9 +281,9 @@ class TDXClient:
         return []
 
 
-# ---------------------------------------------------------------------------
-#  站名正規化工具函數（模組級，供 route_parser.py 共用）
-# ---------------------------------------------------------------------------
+
+#  站名正規化工具函數（供 route_parser.py 共用）
+
 
 def _normalize_stop_name(name: str) -> List[str]:
     """

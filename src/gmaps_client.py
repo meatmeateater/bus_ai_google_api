@@ -1,12 +1,6 @@
-# ===========================================================================
-#  gmaps_client.py — Google Maps Directions API 封裝 v2
-#
-#  v2 相比 v1 的差異：
-#    - 回傳 raw directions_result（不再自己 parse），交給 route_parser.py
-#    - departure_time 由外部傳入（v1 是內部 datetime.now()）
-#    - 支援 transit_mode 篩選（bus / rail）
-#    - 支援 alternatives=True 取備選方案
-# ===========================================================================
+
+# gmaps_client.py — Google Maps Directions API 封裝
+
 
 import logging
 import os
@@ -19,9 +13,6 @@ from config.settings import GOOGLE_MAPS_API_KEY, GMAPS_ALTERNATIVES
 
 logger = logging.getLogger(__name__)
 
-# ---------------------------------------------------------------------------
-#  初始化 Google Maps 客戶端（模組載入時執行一次）
-# ---------------------------------------------------------------------------
 _gmaps: Optional[googlemaps.Client] = None
 
 if GOOGLE_MAPS_API_KEY:
@@ -57,9 +48,9 @@ class GmapsClient:
         Args:
             origin:         起點（任意地址、地名、座標字串）
             destination:    終點（同上）
-            mode:           "bus"     → transit_mode=["bus"]
-                            "metro"   → transit_mode=["rail"]
-                            "transit" → 不限運具，讓 Google 自動選最快
+            mode:           "bus" -> transit_mode=["bus"]
+                            "metro" -> transit_mode=["rail"]
+                            "transit" -> 不限運具，讓 Google 自動選最快
             departure_time: 出發時間（datetime 物件）。
                             None = 用 datetime.now()
             alternatives:   是否要求備選路線（預設開啟）

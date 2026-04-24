@@ -1,6 +1,6 @@
-# ===========================================================================
+
 #  test_route_parser.py — route_parser.py 單元測試
-# ===========================================================================
+
 
 import sys
 import os
@@ -20,9 +20,9 @@ from src.route_parser import (
 from src.tdx_client import _normalize_stop_name, _haversine_m
 
 
-# ---------------------------------------------------------------------------
+
 #  測試用 Fixtures（模擬 Google Directions API 回傳）
-# ---------------------------------------------------------------------------
+
 
 def _make_walk_step(distance_m: int, duration_sec: int, instruction: str) -> dict:
     return {
@@ -80,9 +80,9 @@ def _make_raw_route(steps: list, total_sec: int = 1800, total_text: str = "30 �
     }
 
 
-# ---------------------------------------------------------------------------
+
 #  _clean_html
-# ---------------------------------------------------------------------------
+
 
 class TestCleanHtml(unittest.TestCase):
 
@@ -106,9 +106,9 @@ class TestCleanHtml(unittest.TestCase):
         self.assertEqual(_clean_html(""), "")
 
 
-# ---------------------------------------------------------------------------
+
 #  _normalize_stop_name
-# ---------------------------------------------------------------------------
+
 
 class TestNormalizeStopName(unittest.TestCase):
 
@@ -137,9 +137,8 @@ class TestNormalizeStopName(unittest.TestCase):
         self.assertIn("台北車", variants)   # 去「站」結尾
 
 
-# ---------------------------------------------------------------------------
+
 #  _haversine_m
-# ---------------------------------------------------------------------------
 
 class TestHaversine(unittest.TestCase):
 
@@ -153,9 +152,8 @@ class TestHaversine(unittest.TestCase):
         self.assertLess(d, 130)
 
 
-# ---------------------------------------------------------------------------
 #  parse_directions — 基本解析
-# ---------------------------------------------------------------------------
+
 
 class TestParseDirections(unittest.TestCase):
 
@@ -224,9 +222,8 @@ class TestParseDirections(unittest.TestCase):
         self.assertEqual(ts.vehicle_type, "SUBWAY")
 
 
-# ---------------------------------------------------------------------------
 #  user_is_near_stop
-# ---------------------------------------------------------------------------
+
 
 class TestUserIsNearStop(unittest.TestCase):
 
@@ -261,9 +258,9 @@ class TestUserIsNearStop(unittest.TestCase):
         self.assertFalse(user_is_near_stop(empty))
 
 
-# ---------------------------------------------------------------------------
+
 #  parse_all_routes — 多條路線排序
-# ---------------------------------------------------------------------------
+
 
 class TestParseAllRoutes(unittest.TestCase):
 
@@ -276,7 +273,7 @@ class TestParseAllRoutes(unittest.TestCase):
             [_make_transit_step("257", "BUS", "A", "C")],
             total_sec=1800, total_text="30 分鐘"
         )
-        # 故意把慢的放前面
+
         results = parse_all_routes([slow, fast])
         self.assertEqual(len(results), 2)
         self.assertEqual(results[0].total_duration_sec, 600)
