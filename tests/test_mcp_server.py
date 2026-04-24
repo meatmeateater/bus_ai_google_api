@@ -184,48 +184,65 @@ class TestFormatOutput(unittest.TestCase):
         self.assertIn("[公車]", output)
 
 
-#  _parse_time
+#  _normalize_mode
 
 
-class TestParseTime(unittest.TestCase):
+class TestNormalizeMode(unittest.TestCase):
+    """測試交通方式正規化。"""
 
-    def _get_parse_time(self):
+    def _get_normalize_mode(self):
         with patch("mcp.server.fastmcp.FastMCP"):
-            from src.mcp_server import _parse_time
-        return _parse_time
+            from src.mcp_server import _normalize_mode
+        return _normalize_mode
 
-    def test_empty_string_uses_now(self):
-        try:
-            _parse_time = self._get_parse_time()
-        except Exception:
-            self.skipTest("Cannot import")
+    def test_bus_lowercase(self):
+        fn = self._get_normalize_mode()
+        self.assertEqual(fn("bus"), "bus")
 
-        from datetime import datetime
-        result = _parse_time("")
-        now = datetime.now()
-        # 應該是今天
-        self.assertEqual(result.date(), now.date())
+    def test_bus_chinese(self):
+        fn = self._get_normalize_mode()
+        self.assertEqual(fn("公車"), "bus")
 
-    def test_hhmm_format(self):
-        try:
-            _parse_time = self._get_parse_time()
-        except Exception:
-            self.skipTest("Cannot import")
+    def test_metro_lowercase(self):
+        fn = self._get_normalize_mode()
+        self.assertEqual(fn("metro"), "metro")
 
-        result = _parse_time("09:30")
-        self.assertEqual(result.hour, 9)
-        self.assertEqual(result.minute, 30)
+    def test_metro_chinese(self):
+        fn = self._get_normalize_mode()
+        self.assertEqual(fn("捷運"), "metro")
 
-    def test_invalid_returns_now(self):
-        try:
-            _parse_time = self._get_parse_time()
-        except Exception:
-            self.skipTest("Cannot import")
+    def test_mrt_alias(self):
+        fn = self._get_normalize_mode()
+        self.assertEqual(fn("mrt"), "metro")
 
-        from datetime import datetime
-        result = _parse_time("not-a-time")
-        now = datetime.now()
-        self.assertEqual(result.date(), now.date())
+    def test_subway_alias(self):
+        fn = self._get_normalize_mode()
+        self.assertEqual(fn("subway"), "metro")
+
+    def test_empty_string_defaults_transit(self):
+        fn = self._get_normalize_mode()
+        self.assertEqual(fn(""), "transit")
+
+    def test_none_text_defaults_transit(self):
+        fn = self._get_normalize_mode()
+        self.assertEqual(fn("none"), "transit")
+
+    def test_chinese_none_defaults_transit(self):
+        fn = self._get_normalize_mode()
+        self.assertEqual(fn("無"), "transit")
+
+    def test_random_string_defaults_transit(self):
+        fn = self._get_normalize_mode()
+        self.assertEqual(fn("asdfgh"), "transit")
+
+    def test_whitespace_stripped(self):
+        fn = self._get_normalize_mode()
+        self.assertEqual(fn("  bus  "), "bus")
+
+    def test_case_insensitive(self):
+        fn = self._get_normalize_mode()
+        self.assertEqual(fn("BUS"), "bus")
+        self.assertEqual(fn("Metro"), "metro")
 
 
 if __name__ == "__main__":

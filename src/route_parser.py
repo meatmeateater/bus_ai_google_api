@@ -247,8 +247,6 @@ def format_eta_text(eta_sec: Optional[int]) -> str:
     """
     if eta_sec is None:
         return "（Google 預估，非即時資料）"
-    if eta_sec <= 0:
-        return "即將進站"
     if eta_sec <= 60:
         return "即將進站"
     mins = math.ceil(eta_sec / 60)

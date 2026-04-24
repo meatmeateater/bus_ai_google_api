@@ -193,7 +193,7 @@ class TestParseDirections(unittest.TestCase):
 
     def test_walking_distance(self):
         raw = self._make_walk_transit_walk()
-        result = parse_directories(raw) if False else parse_directions(raw)
+        result = parse_directions(raw)
         ws: WalkingSegment = result.segments[0]
         self.assertEqual(ws.distance_m, 500)
 

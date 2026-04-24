@@ -3,6 +3,7 @@
 
 
 import os
+import re
 import time
 import threading
 import logging
@@ -295,8 +296,6 @@ def _normalize_stop_name(name: str) -> List[str]:
       3. 去掉括號及括號內容，例如「國父紀念館(仁愛路)」→「國父紀念館」
       4. 去掉「站」結尾
     """
-    import re
-
     variants = set()
     variants.add(name)
 
