@@ -159,8 +159,8 @@ class TestFormatOutput(unittest.TestCase):
         output = _format_output(route, etas)
         self.assertIn("Google", output)
 
-    def test_metro_uses_metro_emoji(self):
-        """捷運應使用 🚇 emoji。"""
+    def test_metro_uses_label(self):
+        """捷運應使用 [捷運] 標籤。"""
         try:
             _format_output = self._import_format_output()
         except Exception:
@@ -169,10 +169,10 @@ class TestFormatOutput(unittest.TestCase):
         route = _route([_transit(route="板南線", vehicle="SUBWAY")])
         etas = {}
         output = _format_output(route, etas)
-        self.assertIn("🚇", output)
+        self.assertIn("[捷運]", output)
 
-    def test_bus_uses_bus_emoji(self):
-        """公車應使用 🚌 emoji。"""
+    def test_bus_uses_label(self):
+        """公車應使用 [公車] 標籤。"""
         try:
             _format_output = self._import_format_output()
         except Exception:
@@ -181,7 +181,7 @@ class TestFormatOutput(unittest.TestCase):
         route = _route([_transit(route="307", vehicle="BUS")])
         etas = {"307|台北車站": 180}
         output = _format_output(route, etas)
-        self.assertIn("🚌", output)
+        self.assertIn("[公車]", output)
 
 
 #  _parse_time

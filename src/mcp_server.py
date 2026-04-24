@@ -114,12 +114,9 @@ def _fetch_etas(parsed: ParsedRoute) -> dict:
 
 
 # 輸出格式化
-_BUS_EMOJI   = "\U0001f68c"
-_METRO_EMOJI = "\U0001f687"
-_WALK_EMOJI  = "\U0001f6b6"
 
-def _vehicle_emoji(vehicle_type: str) -> str:
-    return _METRO_EMOJI if vehicle_type == "SUBWAY" else _BUS_EMOJI
+def _vehicle_label(vehicle_type: str) -> str:
+    return "[捷運]" if vehicle_type == "SUBWAY" else "[公車]"
 
 def _mode_text(mode: str) -> str:
     return {"bus": "公車", "metro": "捷運", "transit": "大眾運輸"}.get(mode, "大眾運輸")
@@ -135,7 +132,7 @@ def _format_output(parsed: ParsedRoute, etas: dict) -> str:
     near = user_is_near_stop(parsed)
     lines = []
 
-    lines.append(f"\u2705 最快方案 \u2014 預估 {parsed.total_duration_text}")
+    lines.append(f"最快方案 - 預估 {parsed.total_duration_text}")
     lines.append("")
 
     for seg in parsed.segments:
@@ -144,26 +141,26 @@ def _format_output(parsed: ParsedRoute, etas: dict) -> str:
             if near and seg == parsed.segments[0]:
                 continue
             walk_min = max(1, round(seg.duration_sec / 60))
-            lines.append(f"{_WALK_EMOJI} 步行 {seg.distance_m}m（約 {walk_min} 分鐘）")
+            lines.append(f"[步行] {seg.distance_m}m（約 {walk_min} 分鐘）")
             for instruction_line in seg.instruction.split("\n"):
                 if instruction_line.strip():
                     lines.append(f"   {instruction_line.strip()}")
             lines.append("")
 
         elif isinstance(seg, TransitSegment):
-            emoji = _vehicle_emoji(seg.vehicle_type)
+            label = _vehicle_label(seg.vehicle_type)
             key = f"{seg.route_name}|{seg.departure_stop}"
             eta_text = format_eta_text(etas.get(key))
 
-            lines.append(f"{emoji} 搭乘【{seg.route_name}】")
-            lines.append(f"   \U0001f4cd 上車：{seg.departure_stop}")
-            lines.append(f"   \u23f1\ufe0f  {eta_text}")
-            lines.append(f"   \U0001f3c1 下車：{seg.arrival_stop}（{seg.num_stops} 站）")
+            lines.append(f"{label} 搭乘【{seg.route_name}】")
+            lines.append(f"   上車：{seg.departure_stop}")
+            lines.append(f"   {eta_text}")
+            lines.append(f"   下車：{seg.arrival_stop}（{seg.num_stops} 站）")
             lines.append("")
 
     # 尾端附注
     if any(etas.get(f"{s.route_name}|{s.departure_stop}") is None for s in parsed.transit_segments):
-        lines.append("\u2139\ufe0f  標示「Google 預估」的班次為靜態資料，非 TDX 即時到站資訊。")
+        lines.append("注意：標示「Google 預估」的班次為靜態資料，非 TDX 即時到站資訊。")
 
     return "\n".join(lines)
 
@@ -207,7 +204,7 @@ def plan_transit(
 
         if not raw_routes:
             return (
-                f"\u274c 找不到從「{origin}」到「{destination}」的{_mode_text(mode)}路線。\n"
+                f"找不到從「{origin}」到「{destination}」的{_mode_text(mode)}路線。\n"
                 "請確認起點/終點名稱是否正確，或嘗試修改交通方式。"
             )
 
@@ -215,7 +212,7 @@ def plan_transit(
         parsed_routes = parse_all_routes(raw_routes)
 
         if not parsed_routes:
-            return "\u274c 路線解析失敗，請稍後再試。"
+            return "路線解析失敗，請稍後再試。"
 
         # 取最快的那條（已按時間排序）
         best = parsed_routes[0]
@@ -228,7 +225,7 @@ def plan_transit(
 
     except Exception as e:
         logger.error(f"plan_transit 錯誤: {e}", exc_info=True)
-        return f"\u274c 規劃路線時發生錯誤：{e}"
+        return f"規劃路線時發生錯誤：{e}"
 
 
 # 啟動入口
