@@ -28,7 +28,7 @@
 
 ### 前置需求
 
-- Python 3.11.7（專案鎖定版本）
+- Python 3.11.7
 - Google Maps API Key（需啟用 Directions API）
 - TDX 帳號（https://tdx.transportdata.tw/ 免費申請）
 
@@ -46,7 +46,7 @@ pip install -r requirements.txt
 copy .env.example .env
 # Linux/Mac 用: cp .env.example .env
 
-# 4. 編輯 .env，填入真實的 API key（跟我拿）
+# 4. 編輯 .env，填入真實的 API key
 #    TDX_CLIENT_ID=xxx
 #    TDX_CLIENT_SECRET=xxx
 #    GOOGLE_MAPS_API_KEY=xxx
@@ -66,19 +66,25 @@ python -c "from src.mcp_server import plan_transit; print('OK')"
 
 ---
 
-## 在你的程式中呼叫（方案 A：直接 import）
+## 在你的程式中呼叫（直接 import）
 
 ```python
 import sys
-sys.path.insert(0, r"你的路徑\bus_ai_google_api")
+import json
 
+# 1. 確保 Python 找得到專案資料夾
+sys.path.insert(0, r"你的解壓路徑\bus_ai_google_api")
 from src.mcp_server import plan_transit
 
-# 呼叫
+# 2. 假設這是 LLM 丟給你的 JSON 字串
+json_str = '{"目的地": "忠孝新生", "中繼地": "", "交通方式": "公車", "起點": "台北車站"}'
+data = json.loads(json_str)
+
+# 3. 拆解參數並呼叫
 result = plan_transit(
-    origin="台北車站",        # 起點：任意地名、地址
-    destination="台北101",    # 終點：同上
-    mode="無",                # "公車" / "捷運" / "無"(最快，預設)
+    origin=data.get("起點", "台北車站"),   # 建議設定預設起點，防呆
+    destination=data.get("目的地"), 
+    mode=data.get("交通方式", "無")
 )
 
 print(result)
