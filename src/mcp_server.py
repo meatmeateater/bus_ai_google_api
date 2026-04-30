@@ -5,6 +5,7 @@ import logging
 import os
 import sys
 import time
+import json
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from typing import Optional
@@ -226,6 +227,28 @@ def plan_transit(
     except Exception as e:
         logger.error(f"plan_transit 錯誤: {e}", exc_info=True)
         return f"規劃路線時發生錯誤：{e}"
+
+
+def plan_transit_from_json(json_payload: str, default_origin: str = "台北車站") -> str:
+    """
+    接收 JSON 字串，並呼叫原本的路線規劃。
+    提供給外部程式直接傳遞 LLM 輸出的 JSON 使用。
+    """
+    try:
+        data = json.loads(json_payload) if isinstance(json_payload, str) else json_payload
+        destination = data.get("目的地")
+        if not destination:
+            return "錯誤：JSON 中缺少「目的地」欄位"
+            
+        mode = data.get("交通方式", "無")
+        
+        # 如果 JSON 裡有起點就用，沒有就用預設值（例如台北車站）
+        origin = data.get("起點", default_origin) 
+        
+        return plan_transit(origin=origin, destination=destination, mode=mode)
+    except Exception as e:
+        logger.error(f"plan_transit_from_json 錯誤: {e}", exc_info=True)
+        return f"JSON 解析或規劃失敗: {e}"
 
 
 # 啟動入口
