@@ -66,39 +66,39 @@ python -c "from src.mcp_server import plan_transit; print('OK')"
 
 ---
 
-## 在你的程式中呼叫（直接 import）
+## 在你的程式中呼叫（接收 JSON 字串）
+
+我們提供了一個包裝好的函數 `plan_transit_from_json`，它可以直接接收 LLM 產生的 JSON 字串（或 Python 字典），自動幫你把參數拆解後規劃路線。
 
 ```python
 import sys
-import json
 
 # 1. 確保 Python 找得到專案資料夾
 sys.path.insert(0, r"你的解壓路徑\bus_ai_google_api")
-from src.mcp_server import plan_transit
+from src.mcp_server import plan_transit_from_json
 
-# 2. 假設這是 LLM 丟給你的 JSON 字串
-json_str = '{"目的地": "忠孝新生", "中繼地": "", "交通方式": "公車", "起點": "台北車站"}'
-data = json.loads(json_str)
+# 2. 這是 LLM 丟給你的 JSON 字串 (注意：如果 LLM 沒有給「起點」，系統會預設使用我們設定的預設值)
+json_str = '{"目的地": "忠孝新生", "中繼地": "", "交通方式": "公車"}'
 
-# 3. 拆解參數並呼叫
-result = plan_transit(
-    origin=data.get("起點", "台北車站"),   # 建議設定預設起點，防呆
-    destination=data.get("目的地"), 
-    mode=data.get("交通方式", "無")
+# 3. 直接丟給 API，它會在內部自動拆解
+result = plan_transit_from_json(
+    json_payload=json_str, 
+    default_origin="台北車站"  # 你可以在這裡設定預設的出發地（當 LLM 沒給起點時會用這個）
 )
 
+# 4. 印出結果 (可以直接餵給 TTS 或輸出純文字)
 print(result)
 ```
 
-### plan_transit 參數
+### 支援的 JSON 欄位（對應 LLM 輸出）
 
-| 參數 | 型別 | 說明 |
+| JSON 欄位 | 型別 | 說明 |
 |---|---|---|
-| `origin` | str | 起點（任意地址、地名） |
-| `destination` | str | 終點（同上） |
-| `mode` | str | `"公車"` / `"bus"` / `"捷運"` / `"metro"` / `"無"` / `"none"` / 其他 = 最快路線 |
+| `起點` | str | （選填）起點。若未提供，將使用呼叫時傳入的 `default_origin` |
+| `目的地` | str | （必填）終點 |
+| `交通方式` | str | （選填）`"公車"` / `"捷運"` / `"無"` (預設最快路線) |
+| `中繼地` | str | （選填）**目前大眾運輸模式不支援中繼地，會被自動忽略** |
 
-- 出發時間自動使用系統時間，不需要傳入
 - 回傳值是純文字字串，可直接給 TTS 或 LLM
 
 ### 回傳範例
