@@ -73,8 +73,15 @@ python -c "from src.mcp_server import plan_transit; print('OK')"
 ```python
 import sys
 
-# 1. 確保 Python 找得到專案資料夾
-sys.path.insert(0, r"你的解壓路徑\bus_ai_google_api")
+# 1. 把 bus_ai_google_api 專案的【根目錄路徑】填入
+#    注意：要指到 bus_ai_google_api/ 這一層，不是你自己的專案資料夾
+#
+#    Linux / Mac 範例：
+#    sys.path.insert(0, "/home/chang/projects/bus_ai_google_api")
+#
+#    Windows 範例：
+#    sys.path.insert(0, r"C:\projects\bus_ai_google_api")
+sys.path.insert(0, "這裡填 bus_ai_google_api 的實際路徑")
 from src.mcp_server import plan_transit_from_json
 
 # 2. 這是 LLM 丟給你的 JSON 字串 (注意：如果 LLM 沒有給「起點」，系統會預設使用我們設定的預設值)
