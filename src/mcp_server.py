@@ -5,7 +5,6 @@ import logging
 import os
 import sys
 import time
-import json
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from typing import Optional
@@ -235,16 +234,26 @@ def plan_transit_from_json(json_payload: str, default_origin: str = "台北車�
     提供給外部程式直接傳遞 LLM 輸出的 JSON 使用。
     """
     try:
-        data = json.loads(json_payload) if isinstance(json_payload, str) else json_payload
+        import json
+        import re
+
+        if isinstance(json_payload, str):
+            # LLM 有時會把 JSON 包在 markdown code block 裡（```json ... ```），需要先剝掉
+            cleaned = json_payload.strip()
+            cleaned = re.sub(r'^```(?:json)?\s*', '', cleaned)  # 移除開頭的 ```json 或 ```
+            cleaned = re.sub(r'\s*```$', '', cleaned)           # 移除結尾的 ```
+            data = json.loads(cleaned.strip())
+        else:
+            data = json_payload
+
         destination = data.get("目的地")
         if not destination:
             return "錯誤：JSON 中缺少「目的地」欄位"
-            
-        mode = data.get("交通方式", "無")
-        
-        # 如果 JSON 裡有起點就用，沒有就用預設值（例如台北車站）
-        origin = data.get("起點", default_origin) 
-        
+
+        # LLM 可能傳 null，統一轉成 "無"
+        mode = data.get("交通方式") or "無"
+        origin = data.get("起點") or default_origin
+
         return plan_transit(origin=origin, destination=destination, mode=mode)
     except Exception as e:
         logger.error(f"plan_transit_from_json 錯誤: {e}", exc_info=True)
