@@ -133,8 +133,9 @@ class TestNormalizeStopName(unittest.TestCase):
         self.assertTrue(any("國父紀念館" == v for v in cleaned))
 
     def test_remove_station_suffix(self):
-        variants = _normalize_stop_name("台北車站")
-        self.assertIn("台北車", variants)   # 去「站」結尾
+        # 「捷運忠孝敦化站」去掉「站」結尾後應有「忠孝敦化」（去掉 捷運前綴 + 站後綴）
+        variants = _normalize_stop_name("捷運忠孝敦化站")
+        self.assertIn("忠孝敦化", variants)
 
 
 

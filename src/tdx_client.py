@@ -11,21 +11,20 @@ import math
 import requests
 from typing import Any, Dict, List, Optional, Tuple
 
-from dotenv import load_dotenv
-
-load_dotenv()
+from config.settings import TDX_AUTH_URL as _AUTH_URL, TDX_BUS_BASE as _BUS_BASE
+from src.cache_manager import CacheManager
 
 logger = logging.getLogger(__name__)
-
-# TDX 認證端點
-_AUTH_URL = "https://tdx.transportdata.tw/auth/realms/TDXConnect/protocol/openid-connect/token"
-# TDX 公車 API 基礎 URL
-_BUS_BASE  = "https://tdx.transportdata.tw/api/basic/v2/Bus"
 
 
 class TDXClient:
     """
-    TDX API 客戶端。
+    TDX API 客戶端（同步）。
+
+    .. warning::
+        本類別使用 ``requests``（同步 HTTP）與 ``time.sleep()``。
+        請勿在 asyncio coroutine 中直接呼叫，會阻塞整個 event loop。
+        在 asyncio 環境下請透過 ``asyncio.to_thread()`` 或 ``ThreadPoolExecutor`` 呼叫。
 
     使用方式:
         client = TDXClient()
@@ -183,9 +182,9 @@ class TDXClient:
                 if matched:
                     break
 
-            # Strategy 3：前 2 字 prefix
-            if not matched and len(stop_name) >= 2:
-                prefix = stop_name[:2]
+            # Strategy 3：前 4 字 prefix（長度不足 4 的站名跳過，避免誤匹配）
+            if not matched and len(stop_name) >= 4:
+                prefix = stop_name[:4]
                 if tdx_name.startswith(prefix):
                     matched = True
 
@@ -197,8 +196,13 @@ class TDXClient:
             best_dist = float("inf")
             best_eta  = None
 
-            # 需要站牌 GPS：另查 get_stops
-            stops_geo = self.get_stops(route_name, city)
+            # 需要站牌 GPS：另查 get_stops，結果用 static_cache 保存（TTL 3600s）
+            cache_key = f"stops:{city}:{route_name}"
+            stops_geo = CacheManager.get_cached_static(cache_key)
+            if stops_geo is None:
+                stops_geo = self.get_stops(route_name, city)
+                CacheManager.set_static(cache_key, stops_geo)
+
             stop_map: Dict[str, Tuple[float, float]] = {}
             for s in stops_geo:
                 uid = s.get("StopUID", "")

@@ -14,6 +14,12 @@ import os
 import shlex
 import sys
 
+try:
+    import websockets
+except ImportError:
+    print("[ERROR] 缺少 websockets 套件，請執行: pip install websockets")
+    sys.exit(1)
+
 from dotenv import load_dotenv
 
 # 確保可以 import src.mcp_server
@@ -42,12 +48,6 @@ class XiaozhiBridge:
     # 單次連線嘗試
     # ------------------------------------------------------------------
     async def _run_once(self):
-        try:
-            import websockets
-        except ImportError:
-            logger.error("缺少 websockets 套件，請執行: pip install websockets")
-            sys.exit(1)
-
         cmd_parts = shlex.split(self.mcp_command, posix=(os.name == "posix"))
         if not cmd_parts:
             logger.error("無效的 MCP 指令")
@@ -139,7 +139,9 @@ class XiaozhiBridge:
             try:
                 await self._run_once()
             except SystemExit:
-                raise
+                raise  # 致命錯誤不重連
+            except asyncio.CancelledError:
+                raise  # 誧求取消不重連
             except Exception as e:
                 logger.error(f"連線中斷: {e}，{RECONNECT_DELAY} 秒後重連...")
                 await asyncio.sleep(RECONNECT_DELAY)

@@ -10,10 +10,15 @@ from datetime import datetime
 from typing import Optional
 from zoneinfo import ZoneInfo
 
+from dotenv import load_dotenv
+
 # 確保專案根目錄在 sys.path
 _root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _root not in sys.path:
     sys.path.insert(0, _root)
+
+# 載入 .env（提前各層小事，供直接 import 本模組的協作者使用）
+load_dotenv()
 
 from mcp.server.fastmcp import FastMCP
 from src.gmaps_client import GmapsClient
@@ -22,7 +27,7 @@ from src.route_parser import (
     parse_all_routes, user_is_near_stop, format_eta_text,
 )
 from src.tdx_client import TDXClient
-from src.cache_manager import CacheManager, _eta_cache
+from src.cache_manager import CacheManager
 from config.settings import MAX_PARALLEL_WORKERS, METRO_ETA_ENABLED
 
 logger = logging.getLogger(__name__)
@@ -84,10 +89,10 @@ def _fetch_etas(parsed: ParsedRoute) -> dict:
         if seg.vehicle_type != "BUS":
             return key, None
 
-        # 查快取（直接存取底層 dict，正確區分「快取了 None」和「未快取」）
-        cached_entry = _eta_cache.get(key)
-        if cached_entry is not None and time.time() < cached_entry[1]:
-            return key, cached_entry[0]
+        # 查快取（透過 CacheManager 封裝層，None 表示未命中或已過期）
+        cached = CacheManager.get_cached_eta(key)
+        if cached is not None:
+            return key, cached
 
         # 查 TDX API
         eta = tdx.find_eta_for_stop(
@@ -108,7 +113,7 @@ def _fetch_etas(parsed: ParsedRoute) -> dict:
                 results[k] = v
             except Exception as e:
                 seg = futures[future]
-                logger.warning(f"ETA 查詢失敗 {seg.route_name}: {e}")
+                logger.warning(f"ETA 查詢失敗 {seg.route_name}: {e}", exc_info=True)
                 results[f"{seg.route_name}|{seg.departure_stop}"] = None
     return results
 
@@ -157,10 +162,6 @@ def _format_output(parsed: ParsedRoute, etas: dict) -> str:
             lines.append(f"   {eta_text}")
             lines.append(f"   下車：{seg.arrival_stop}（{seg.num_stops} 站）")
             lines.append("")
-
-    # 尾端附注
-    if any(etas.get(f"{s.route_name}|{s.departure_stop}") is None for s in parsed.transit_segments):
-        lines.append("注意：標示「Google 預估」的班次為靜態資料，非 TDX 即時到站資訊。")
 
     return "\n".join(lines)
 

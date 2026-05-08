@@ -188,9 +188,9 @@ def user_is_near_stop(
     判斷使用者是否「在站牌旁」。
 
     規則：
-      - 路線第一段是 WALKING 且距離 < threshold_m → 不算「在站旁」
-      - 路線第一段直接是 TRANSIT → 使用者就在站牌上
-      - 路線第一段是 WALKING 且距離 < threshold_m 的邊界值 → 在站旁
+      - 路線第一段直接是 TRANSIT → 使用者就在站牌上（算在站旁）
+      - 路線第一段是 WALKING 且距離 < threshold_m → 算「在站旁」（自動省略步行說明）
+      - 路線第一段是 WALKING 且距離 >= threshold_m → 不算「在站旁」，顯示步行導引
     """
     if not parsed.segments:
         return False
