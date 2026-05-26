@@ -11,8 +11,14 @@ xiaozhi_bridge.py — 將 TaipeiBusAI-v2 MCP Server 接入小智 AI (xiaozhi.me)
 import asyncio
 import logging
 import os
-import shlex
 import sys
+from datetime import datetime
+
+try:
+    import websockets
+except ImportError:
+    print("[ERROR] 缺少 websockets 套件，請執行: pip install websockets")
+    sys.exit(1)
 
 from dotenv import load_dotenv
 
@@ -21,9 +27,14 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
+log_filename = f"xiaozhi_bridge_{datetime.now().strftime('%Y%m%d_%H%M%S')}.log"
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(name)s] %(levelname)s: %(message)s",
+    handlers=[
+        logging.StreamHandler(sys.stdout),
+        logging.FileHandler(log_filename, encoding='utf-8')
+    ]
 )
 logger = logging.getLogger("xiaozhi_bridge")
 
@@ -32,9 +43,9 @@ RECONNECT_DELAY = 5  # 秒
 
 
 class XiaozhiBridge:
-    def __init__(self, token: str, mcp_command: str, cwd: str):
+    def __init__(self, token: str, cmd_parts: list, cwd: str):
         self.token = token
-        self.mcp_command = mcp_command
+        self.cmd_parts = cmd_parts
         self.cwd = cwd
         self.wss_url = f"{WSS_BASE}{token}"
 
@@ -42,28 +53,21 @@ class XiaozhiBridge:
     # 單次連線嘗試
     # ------------------------------------------------------------------
     async def _run_once(self):
-        try:
-            import websockets
-        except ImportError:
-            logger.error("缺少 websockets 套件，請執行: pip install websockets")
-            sys.exit(1)
-
-        cmd_parts = shlex.split(self.mcp_command, posix=(os.name == "posix"))
-        if not cmd_parts:
+        if not self.cmd_parts:
             logger.error("無效的 MCP 指令")
             sys.exit(1)
 
-        logger.info(f"啟動 MCP Server subprocess: {self.mcp_command}")
+        logger.info(f"啟動 MCP Server subprocess: {' '.join(self.cmd_parts)}")
         try:
             proc = await asyncio.create_subprocess_exec(
-                *cmd_parts,
+                *self.cmd_parts,
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
                 cwd=self.cwd,
             )
         except FileNotFoundError:
-            logger.error(f"找不到指令 `{cmd_parts[0]}`，請確認 Python 路徑正確。")
+            logger.error(f"找不到指令 `{self.cmd_parts[0]}`，請確認 Python 路徑正確。")
             sys.exit(1)
 
         logger.info(f"MCP Server PID: {proc.pid}")
@@ -139,7 +143,9 @@ class XiaozhiBridge:
             try:
                 await self._run_once()
             except SystemExit:
-                raise
+                raise  # 致命錯誤不重連
+            except asyncio.CancelledError:
+                raise  # 誧求取消不重連
             except Exception as e:
                 logger.error(f"連線中斷: {e}，{RECONNECT_DELAY} 秒後重連...")
                 await asyncio.sleep(RECONNECT_DELAY)
@@ -156,16 +162,24 @@ def main():
         logger.error("缺少 XIAOZHI_TOKEN，請在 .env 中設定後重試。")
         sys.exit(1)
 
-    # Windows/Linux 皆可用 sys.executable 確保呼叫到正確的 Python
-    mcp_command = f'"{sys.executable}" -m src.mcp_server'
+    # 直接用 list 避開 Windows shlex 引號問題
+    mcp_cmd_parts = [sys.executable, "-m", "src.mcp_server"]
 
-    logger.info(f"MCP 指令: {mcp_command}")
+    logger.info(f"MCP 指令: {' '.join(mcp_cmd_parts)}")
     logger.info(f"工作目錄: {BASE_DIR}")
 
     try:
-        asyncio.run(XiaozhiBridge(token=token, mcp_command=mcp_command, cwd=BASE_DIR).run())
+        asyncio.run(XiaozhiBridge(token=token, cmd_parts=mcp_cmd_parts, cwd=BASE_DIR).run())
     except KeyboardInterrupt:
         logger.info("使用者中斷，程式結束。")
+    finally:
+        print(f"\n{'='*20} 運行日誌 ({log_filename}) {'='*20}\n")
+        try:
+            with open(log_filename, 'r', encoding='utf-8') as f:
+                print(f.read())
+        except Exception as e:
+            print(f"讀取日誌檔失敗: {e}")
+        print(f"{'='*60}\n")
 
 
 if __name__ == "__main__":

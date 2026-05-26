@@ -10,10 +10,15 @@ from datetime import datetime
 from typing import Optional
 from zoneinfo import ZoneInfo
 
+from dotenv import load_dotenv
+
 # 確保專案根目錄在 sys.path
 _root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _root not in sys.path:
     sys.path.insert(0, _root)
+
+# 載入 .env（提前各層小事，供直接 import 本模組的協作者使用）
+load_dotenv()
 
 from mcp.server.fastmcp import FastMCP
 from src.gmaps_client import GmapsClient
@@ -21,8 +26,8 @@ from src.route_parser import (
     ParsedRoute, TransitSegment, WalkingSegment,
     parse_all_routes, user_is_near_stop, format_eta_text,
 )
-from src.tdx_client import TDXClient
-from src.cache_manager import CacheManager, _eta_cache
+from src.tdx_client import TDXClient, TDXAPIError
+from src.cache_manager import CacheManager
 from config.settings import MAX_PARALLEL_WORKERS, METRO_ETA_ENABLED
 
 logger = logging.getLogger(__name__)
@@ -65,17 +70,18 @@ def _normalize_mode(mode: str) -> str:
 
 
 # 並行 TDX ETA 查詢
-def _fetch_etas(parsed: ParsedRoute) -> dict:
+def _fetch_etas(parsed: ParsedRoute) -> tuple[dict, bool]:
     """
     對 ParsedRoute 中每個 TransitSegment 並行查詢 TDX ETA。
 
-    回傳: { "路線名|上車站名": 預估秒數或None }
+    回傳: ({ "路線名|上車站名": 預估秒數或None }, has_tdx_error_flag)
     """
     tdx = _get_tdx()
     results = {}
+    has_tdx_error = False
     transit_segs = parsed.transit_segments
     if not transit_segs or not tdx:
-        return results
+        return results, has_tdx_error
 
     def _fetch_one(seg: TransitSegment):
         key = f"{seg.route_name}|{seg.departure_stop}"
@@ -84,10 +90,10 @@ def _fetch_etas(parsed: ParsedRoute) -> dict:
         if seg.vehicle_type != "BUS":
             return key, None
 
-        # 查快取（直接存取底層 dict，正確區分「快取了 None」和「未快取」）
-        cached_entry = _eta_cache.get(key)
-        if cached_entry is not None and time.time() < cached_entry[1]:
-            return key, cached_entry[0]
+        # 查快取（透過 CacheManager 封裝層，None 表示未命中或已過期）
+        cached = CacheManager.get_cached_eta(key)
+        if cached is not None:
+            return key, cached
 
         # 查 TDX API
         eta = tdx.find_eta_for_stop(
@@ -103,14 +109,18 @@ def _fetch_etas(parsed: ParsedRoute) -> dict:
     with ThreadPoolExecutor(max_workers=min(len(transit_segs), MAX_PARALLEL_WORKERS)) as pool:
         futures = {pool.submit(_fetch_one, seg): seg for seg in transit_segs}
         for future in as_completed(futures):
+            seg = futures[future]
             try:
                 k, v = future.result()
                 results[k] = v
-            except Exception as e:
-                seg = futures[future]
-                logger.warning(f"ETA 查詢失敗 {seg.route_name}: {e}")
+            except TDXAPIError as e:
+                logger.error(f"TDX API 異常，無法取得 {seg.route_name} 到站時間: {e}")
                 results[f"{seg.route_name}|{seg.departure_stop}"] = None
-    return results
+                has_tdx_error = True
+            except Exception as e:
+                logger.warning(f"ETA 查詢失敗 {seg.route_name}: {e}", exc_info=True)
+                results[f"{seg.route_name}|{seg.departure_stop}"] = None
+    return results, has_tdx_error
 
 
 # 輸出格式化
@@ -122,7 +132,7 @@ def _mode_text(mode: str) -> str:
     return {"bus": "公車", "metro": "捷運", "transit": "大眾運輸"}.get(mode, "大眾運輸")
 
 
-def _format_output(parsed: ParsedRoute, etas: dict) -> str:
+def _format_output(parsed: ParsedRoute, etas: dict, has_tdx_error: bool = False) -> str:
     """
     組合最終輸出字串。
 
@@ -133,6 +143,8 @@ def _format_output(parsed: ParsedRoute, etas: dict) -> str:
     lines = []
 
     lines.append(f"最快方案 - 預估 {parsed.total_duration_text}")
+    if has_tdx_error:
+        lines.append("[系統提示] TDX 服務目前連線異常，公車到站時間為預估排定時間，非即時資料。")
     lines.append("")
 
     for seg in parsed.segments:
@@ -157,10 +169,6 @@ def _format_output(parsed: ParsedRoute, etas: dict) -> str:
             lines.append(f"   {eta_text}")
             lines.append(f"   下車：{seg.arrival_stop}（{seg.num_stops} 站）")
             lines.append("")
-
-    # 尾端附注
-    if any(etas.get(f"{s.route_name}|{s.departure_stop}") is None for s in parsed.transit_segments):
-        lines.append("注意：標示「Google 預估」的班次為靜態資料，非 TDX 即時到站資訊。")
 
     return "\n".join(lines)
 
@@ -218,10 +226,10 @@ def plan_transit(
         best = parsed_routes[0]
 
         # Step 3: 並行查 TDX 即時到站
-        etas = _fetch_etas(best)
+        etas, has_tdx_error = _fetch_etas(best)
 
         # Step 4: 組合輸出
-        return _format_output(best, etas)
+        return _format_output(best, etas, has_tdx_error)
 
     except Exception as e:
         logger.error(f"plan_transit 錯誤: {e}", exc_info=True)

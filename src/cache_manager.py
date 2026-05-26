@@ -8,20 +8,23 @@
 import time
 import threading
 import logging
-from typing import Any, Callable, Dict, Optional, Tuple
+from typing import Any, Callable, Dict, Optional
 
+from cachetools import TTLCache
 from config.settings import ETA_CACHE_TTL, CACHE_LOCK_TIMEOUT
 
 logger = logging.getLogger(__name__)
 
-#  快取結構：{ key: (data, expire_ts) }
-
-_eta_cache:    Dict[str, Tuple[Any, float]] = {}
-_static_cache: Dict[str, Tuple[Any, float]] = {}
+#  快取結構：使用 cachetools.TTLCache 自動淘汰過期資料
+_eta_cache = TTLCache(maxsize=5000, ttl=ETA_CACHE_TTL)
+_static_cache = TTLCache(maxsize=1000, ttl=3600)
 
 # 每個 key 一把鎖，防止 dog-pile
 _key_locks:    Dict[str, threading.Lock] = {}
 _meta_lock = threading.Lock()   # 保護 _key_locks dict 本身
+
+# 保護 TTLCache 讀寫的鎖（cachetools 內部鏈結串列非 thread-safe）
+_cache_lock = threading.RLock()
 
 
 def _get_key_lock(key: str) -> threading.Lock:
@@ -53,25 +56,26 @@ class CacheManager:
         其餘執行緒在鎖上等待後直接讀取已更新的快取。
         """
         # 快路徑：命中且未過期 → 直接回傳
-        cached = _eta_cache.get(key)
-        if cached and time.time() < cached[1]:
-            return cached[0]
+        with _cache_lock:
+            if key in _eta_cache:
+                return _eta_cache[key]
 
         lock = _get_key_lock(key)
         acquired = lock.acquire(timeout=CACHE_LOCK_TIMEOUT)
         if not acquired:
-            logger.warning(f"Cache lock timeout for key '{key}', returning stale data")
-            return cached[0] if cached else None
+            logger.warning(f"Cache lock timeout for key '{key}'")
+            return None
 
         try:
             # 取得鎖後再檢查一次（其他執行緒可能剛更新完）
-            cached = _eta_cache.get(key)
-            if cached and time.time() < cached[1]:
-                return cached[0]
+            with _cache_lock:
+                if key in _eta_cache:
+                    return _eta_cache[key]
 
             data = fetcher(key)
             if data is not None:
-                _eta_cache[key] = (data, time.time() + ETA_CACHE_TTL)
+                with _cache_lock:
+                    _eta_cache[key] = data
             return data
         finally:
             lock.release()
@@ -79,25 +83,24 @@ class CacheManager:
     @staticmethod
     def get_cached_eta(key: str) -> Optional[Any]:
         """只讀取快取，不觸發 fetch（用於確認是否已預熱）。"""
-        cached = _eta_cache.get(key)
-        if cached and time.time() < cached[1]:
-            return cached[0]
-        return None
+        with _cache_lock:
+            return _eta_cache.get(key)
 
     @staticmethod
     def set_eta(key: str, data: Any) -> None:
         """直接寫入 ETA 快取（供並行 fetch 後批次寫入用）。"""
-        _eta_cache[key] = (data, time.time() + ETA_CACHE_TTL)
+        with _cache_lock:
+            _eta_cache[key] = data
 
     #  靜態資料快取（長 TTL，3600s）                                         
 
     @staticmethod
     def get_cached_static(key: str) -> Optional[Any]:
-        cached = _static_cache.get(key)
-        if cached and time.time() < cached[1]:
-            return cached[0]
-        return None
+        with _cache_lock:
+            return _static_cache.get(key)
 
     @staticmethod
     def set_static(key: str, data: Any, ttl: int = 3600) -> None:
-        _static_cache[key] = (data, time.time() + ttl)
+        # TTL 已在 TTLCache 宣告時綁定 3600s，忽略參數 ttl
+        with _cache_lock:
+            _static_cache[key] = data

@@ -135,9 +135,11 @@ bus_ai_google_api/
 │   ├── route_parser.py   # 解析 Google 回傳 + 步行判斷
 │   ├── tdx_client.py     # TDX 公車 ETA API
 │   └── cache_manager.py  # TTL 快取（30s ETA / 3600s 靜態）
+├── scripts/
+│   └── xiaozhi_bridge.py # 小智 AI WebSocket 橋接器
 ├── config/
 │   └── settings.py       # 全域常數
-├── tests/                # 53 個單元測試
+├── tests/                # 單元測試
 ├── requirements.txt
 ├── .env.example          # 環境變數範本
 └── .python-version       # pyenv 版本鎖定 3.11.7
