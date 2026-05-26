@@ -17,6 +17,11 @@ from src.cache_manager import CacheManager
 logger = logging.getLogger(__name__)
 
 
+class TDXAPIError(Exception):
+    """TDX API 連線或伺服器異常。"""
+    pass
+
+
 class TDXClient:
     """
     TDX API 客戶端（同步）。
@@ -270,7 +275,7 @@ class TDXClient:
                 if attempt < max_retries:
                     time.sleep(2)
                     continue
-                return []
+                raise TDXAPIError(f"TDX API 連線逾時 ({url})")
 
             except requests.RequestException as e:
                 logger.error(f"Request failed: {url} → {e}")
@@ -281,9 +286,9 @@ class TDXClient:
                 ):
                     time.sleep(2)
                     continue
-                return []
+                raise TDXAPIError(f"TDX API 請求失敗: {e}")
 
-        return []
+        raise TDXAPIError(f"TDX API 請求失敗: 已達最大重試次數 ({url})")
 
 
 

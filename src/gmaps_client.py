@@ -7,13 +7,16 @@ import os
 from datetime import datetime
 from typing import List, Optional
 
+
+
+# pyrefly: ignore [missing-import]
 import googlemaps
 
 from config.settings import GOOGLE_MAPS_API_KEY, GMAPS_ALTERNATIVES
 
 logger = logging.getLogger(__name__)
 
-# 台北市 + 新北市的 Bounding Box（供 geocoding 地名匹配偏稏用）
+# 台北市 + 新北市的 Bounding Box（供 geocoding 地名匹配偏移用）
 # SW: 新北西南角  NE: 台北東北角
 _TAIPEI_BOUNDS = {
     "southwest": {"lat": 24.955, "lng": 121.355},
@@ -24,7 +27,7 @@ _gmaps: Optional[googlemaps.Client] = None
 
 if GOOGLE_MAPS_API_KEY:
     try:
-        _gmaps = googlemaps.Client(key=GOOGLE_MAPS_API_KEY)
+        _gmaps = googlemaps.Client(key=GOOGLE_MAPS_API_KEY, timeout=15)
         logger.info("Google Maps client initialized.")
     except Exception as e:
         logger.error(f"Failed to initialize Google Maps client: {e}")
@@ -89,7 +92,6 @@ class GmapsClient:
                 language="zh-TW",
                 region="tw",
                 alternatives=alternatives,
-                bounds=_TAIPEI_BOUNDS,   # 地名解析偷程鎖台北新北
             )
             if transit_mode_arg:
                 kwargs["transit_mode"] = transit_mode_arg

@@ -12,6 +12,7 @@ import asyncio
 import logging
 import os
 import sys
+from datetime import datetime
 
 try:
     import websockets
@@ -26,9 +27,14 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
+log_filename = f"xiaozhi_bridge_{datetime.now().strftime('%Y%m%d_%H%M%S')}.log"
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(name)s] %(levelname)s: %(message)s",
+    handlers=[
+        logging.StreamHandler(sys.stdout),
+        logging.FileHandler(log_filename, encoding='utf-8')
+    ]
 )
 logger = logging.getLogger("xiaozhi_bridge")
 
@@ -166,6 +172,14 @@ def main():
         asyncio.run(XiaozhiBridge(token=token, cmd_parts=mcp_cmd_parts, cwd=BASE_DIR).run())
     except KeyboardInterrupt:
         logger.info("使用者中斷，程式結束。")
+    finally:
+        print(f"\n{'='*20} 運行日誌 ({log_filename}) {'='*20}\n")
+        try:
+            with open(log_filename, 'r', encoding='utf-8') as f:
+                print(f.read())
+        except Exception as e:
+            print(f"讀取日誌檔失敗: {e}")
+        print(f"{'='*60}\n")
 
 
 if __name__ == "__main__":

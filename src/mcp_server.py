@@ -26,7 +26,7 @@ from src.route_parser import (
     ParsedRoute, TransitSegment, WalkingSegment,
     parse_all_routes, user_is_near_stop, format_eta_text,
 )
-from src.tdx_client import TDXClient
+from src.tdx_client import TDXClient, TDXAPIError
 from src.cache_manager import CacheManager
 from config.settings import MAX_PARALLEL_WORKERS, METRO_ETA_ENABLED
 
@@ -70,17 +70,18 @@ def _normalize_mode(mode: str) -> str:
 
 
 # 並行 TDX ETA 查詢
-def _fetch_etas(parsed: ParsedRoute) -> dict:
+def _fetch_etas(parsed: ParsedRoute) -> tuple[dict, bool]:
     """
     對 ParsedRoute 中每個 TransitSegment 並行查詢 TDX ETA。
 
-    回傳: { "路線名|上車站名": 預估秒數或None }
+    回傳: ({ "路線名|上車站名": 預估秒數或None }, has_tdx_error_flag)
     """
     tdx = _get_tdx()
     results = {}
+    has_tdx_error = False
     transit_segs = parsed.transit_segments
     if not transit_segs or not tdx:
-        return results
+        return results, has_tdx_error
 
     def _fetch_one(seg: TransitSegment):
         key = f"{seg.route_name}|{seg.departure_stop}"
@@ -108,14 +109,18 @@ def _fetch_etas(parsed: ParsedRoute) -> dict:
     with ThreadPoolExecutor(max_workers=min(len(transit_segs), MAX_PARALLEL_WORKERS)) as pool:
         futures = {pool.submit(_fetch_one, seg): seg for seg in transit_segs}
         for future in as_completed(futures):
+            seg = futures[future]
             try:
                 k, v = future.result()
                 results[k] = v
+            except TDXAPIError as e:
+                logger.error(f"TDX API 異常，無法取得 {seg.route_name} 到站時間: {e}")
+                results[f"{seg.route_name}|{seg.departure_stop}"] = None
+                has_tdx_error = True
             except Exception as e:
-                seg = futures[future]
                 logger.warning(f"ETA 查詢失敗 {seg.route_name}: {e}", exc_info=True)
                 results[f"{seg.route_name}|{seg.departure_stop}"] = None
-    return results
+    return results, has_tdx_error
 
 
 # 輸出格式化
@@ -127,7 +132,7 @@ def _mode_text(mode: str) -> str:
     return {"bus": "公車", "metro": "捷運", "transit": "大眾運輸"}.get(mode, "大眾運輸")
 
 
-def _format_output(parsed: ParsedRoute, etas: dict) -> str:
+def _format_output(parsed: ParsedRoute, etas: dict, has_tdx_error: bool = False) -> str:
     """
     組合最終輸出字串。
 
@@ -138,6 +143,8 @@ def _format_output(parsed: ParsedRoute, etas: dict) -> str:
     lines = []
 
     lines.append(f"最快方案 - 預估 {parsed.total_duration_text}")
+    if has_tdx_error:
+        lines.append("[系統提示] TDX 服務目前連線異常，公車到站時間為預估排定時間，非即時資料。")
     lines.append("")
 
     for seg in parsed.segments:
@@ -219,10 +226,10 @@ def plan_transit(
         best = parsed_routes[0]
 
         # Step 3: 並行查 TDX 即時到站
-        etas = _fetch_etas(best)
+        etas, has_tdx_error = _fetch_etas(best)
 
         # Step 4: 組合輸出
-        return _format_output(best, etas)
+        return _format_output(best, etas, has_tdx_error)
 
     except Exception as e:
         logger.error(f"plan_transit 錯誤: {e}", exc_info=True)
